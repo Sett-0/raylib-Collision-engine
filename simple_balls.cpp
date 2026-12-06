@@ -54,9 +54,9 @@ public:
 		speed = sp;
 		R = r;
 		this->updateHomeCellIndex();
+		isImmovable = immovable;
 		mass = isImmovable ? 0.0f : (BALL_DENSITY * PI * r*r);
 		color = clr;
-		isImmovable = immovable;
 		showParentGridCell = showCell;
 		ball = BallInitData { cd, sp, r, homeCellIndex, mass, clr, immovable };
 	}
