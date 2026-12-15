@@ -28,15 +28,16 @@ project (projectName)
 	
 	staticruntime "On"
 	linkoptions { "-static" }
-			
-	files { "../simple_balls.cpp" }
-	includedirs { "../include" }
+	
+	files { "../simple_balls.cpp", "../tracy/public/TracyClient.cpp" }
+	includedirs { "../include", "../tracy/public/tracy" }
+	defines { "TRACY_ENABLE" }
 	libdirs { "../lib" }
 	links { "raylib" }
 	
 	filter "system:windows"
 		defines{ "_WIN32" }
-		links { "gdi32", "winmm" }
+		links { "gdi32", "winmm", "ws2_32", "dbghelp", "advapi32", "user32", "secur32" }
 
 	filter "system:linux"
 		links { "pthread", "m", "dl", "rt", "X11" }

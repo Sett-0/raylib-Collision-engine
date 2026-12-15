@@ -1,6 +1,8 @@
 #include <ctime>
 #include <vector>
 
+#include <Tracy.hpp>
+
 #include "raylib.h"
 #include "raymath.h"
 
@@ -128,15 +130,16 @@ Ball makeRandomBall(const std::vector<Ball>& balls) {
     float dy = GetRandomValue(-150, 150) / 15.0f;
     Vector2 speed = { dx, dy };
 	
-    unsigned char r = GetRandomValue(0, 255);
-    unsigned char g = GetRandomValue(0, 255);
-    unsigned char b = GetRandomValue(0, 255);
+    unsigned char r = GetRandomValue(0, 225);
+    unsigned char g = GetRandomValue(0, 225);
+    unsigned char b = GetRandomValue(0, 225);
     Color color = Color { r, g, b, 255 };
 
     return Ball(coord, speed, R, color);
 }
 
 std::vector<Ball> makeRandomBalls(const int N) {
+	ZoneScoped;
 	std::vector<Ball> balls;
 	for (size_t i = 0; i < N; i++) {
 		Ball newBall = makeRandomBall(balls);
@@ -151,12 +154,14 @@ std::vector<Ball> makeRandomBalls(const int N) {
 }
 
 void clearGrid(CollisionGrid &cGrid) {
+	ZoneScoped;
 	for (size_t x = 0; x < GRIDSIZE_X; x++)
 		for (size_t y = 0; y < GRIDSIZE_Y; y++)
 			cGrid.grid[x][y].clear();
 }
 
 void populateGrid(CollisionGrid &cGrid, std::vector<Ball> &balls) {
+	ZoneScoped;
 	for (Ball &ball : balls) {
 		size_t lCell = (size_t)Clamp((ball.coord.x - ball.R) / CELLWIDTH,  0, GRIDSIZE_X-1);
 		size_t rCell = (size_t)Clamp((ball.coord.x + ball.R) / CELLWIDTH,  0, GRIDSIZE_X-1);
@@ -173,6 +178,7 @@ void populateGrid(CollisionGrid &cGrid, std::vector<Ball> &balls) {
 }
 
 void onCollision(Ball *b, Vector2 point) {
+	ZoneScopedN("onCollisionWxB");
 	Vector2 dist   = Vector2Subtract(point, b->coord);
 	float distLen  = Vector2Length(dist);
 	if (distLen < 1e-6f) return;
@@ -203,6 +209,7 @@ void onCollision(Ball *b, Vector2 point) {
 }
 
 void onCollision(Ball *b1, Ball *b2) {
+	ZoneScopedN("onCollisionBxB");
 	float maxDist  = b1->R + b2->R;
 	Vector2 dist   = Vector2Subtract(b2->coord, b1->coord);
 	float distLen  = Vector2Length(dist);
@@ -240,6 +247,7 @@ void onCollision(Ball *b1, Ball *b2) {
 }
 
 void resolveCollisions(CollisionGrid &cGrid) {
+	ZoneScoped;
 	for (size_t iter = 0; iter < ITERATIONS; iter++) {
 		for (size_t x = 0; x < GRIDSIZE_X; x++) {
 			for (size_t y = 0; y < GRIDSIZE_Y; y++) {
@@ -306,11 +314,13 @@ int main() {
 	//for (auto &ball : balls) ball.showParentGridCell = true;
 	
 	while (!WindowShouldClose()) {
+		ZoneScoped;
 		BeginDrawing();
 		ClearBackground(RAYWHITE);
 		
 		// Drawing the collison grid
 		for (size_t x = 1; x <= GRIDSIZE_X; x++) {
+			ZoneScopedN("Grid draw")
 			for (size_t y = 1; y <= GRIDSIZE_Y; y++) {
 				Vector2 rowStart = { 0,     CELLHEIGHT * (float)y };
 				Vector2 rowEnd   = { WIDTH, CELLHEIGHT * (float)y };
@@ -331,6 +341,7 @@ int main() {
 			
 		// Updating ball
 		for (size_t step = 0; step < SUB_STEP; step++) {
+			ZoneScopedN("Ball update")
 			for (Ball &ball : balls) {
 				if (ball.isImmovable) continue;
 				ball.speed.y += GRAVITY * DELTA_TIME;
@@ -347,6 +358,7 @@ int main() {
 		
 		// Drawing balls
 		for (Ball &ball : balls) {
+			ZoneScopedN("Ball draw")
 			if (ball.showParentGridCell) {
 				for (size_t x = 0; x < GRIDSIZE_X; x++) {
 					for (size_t y = 0; y < GRIDSIZE_Y; y++) {
@@ -371,6 +383,7 @@ int main() {
 		// DrawText(TextFormat("dx: %s%f", balls[0].speed.x >= 0 ? " " : "", balls[0].speed.x), 20,           80,  30, BLACK);
 		// DrawText(TextFormat("dy: %s%f", balls[0].speed.y >= 0 ? " " : "", balls[0].speed.y), 20,           110, 30, BLACK);
 		EndDrawing();
+		FrameMark;
 	}
 	CloseWindow();
 	return 0;
