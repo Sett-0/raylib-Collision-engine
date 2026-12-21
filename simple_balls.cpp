@@ -6,8 +6,8 @@
 #include "raylib.h"
 #include "raymath.h"
 
-#define NUM_BALLS 3000
-#define MIN_R 5
+#define NUM_BALLS 2000
+#define MIN_R 10
 #define MAX_R 20
 
 #define FPS 60
@@ -18,7 +18,7 @@
 #define GRIDSIZE_X (WIDTH  / CELLWIDTH)
 #define GRIDSIZE_Y (HEIGHT / CELLHEIGHT)
 
-#define GRAVITY 1.0f
+#define GRAVITY 0.0f
 #define BALL_DENSITY 0.001f
 #define ITERATIONS 8
 #define SUB_STEP   8
@@ -107,6 +107,9 @@ struct CollisionGrid {
 	}
 };
 
+// TODO: I should do the overlapping check using the grid system and not by
+// checking each ball against every other. But this only affects the launch time,
+// so it's fine for now.
 Ball makeRandomBall(const std::vector<Ball>& balls) {
 	size_t attempts = 0; 
     const size_t MAX_ATTEMPTS = 1000;
@@ -351,7 +354,7 @@ int main() {
 	
 	std::vector<Ball> balls;
 	
-	Ball ball1 = Ball({ WIDTH/2,   HEIGHT/2   }, {   0, 0 }, 100, RED);
+	Ball ball1 = Ball({ WIDTH/2,   HEIGHT/3   }, {   0, 0 }, 100, RED);
 	Ball ball2 = Ball({ WIDTH/2,   HEIGHT-101 }, {   0, 0 }, 100, BLUE);
 	Ball ball3 = Ball({ 101,       HEIGHT-351 }, {   8, 0 }, 100, YELLOW);
 	Ball ball4 = Ball({ WIDTH-101, 101        }, { -10, 0 }, 50,  PURPLE);
@@ -359,11 +362,11 @@ int main() {
 	//balls = { ball1, ball2, ball3, ball4, ball5 };
 	balls.push_back(ball5);
 	
-	Ball mouseBall = Ball(GetMousePosition(), {0, 0}, MAX_R * 2, GRAY, false, true, true);
+	Ball mouseBall = Ball(GetMousePosition(), { 0, 0 }, MAX_R * 2, GRAY, false, true, true);
 	balls.push_back(mouseBall);
 	
-	makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
-	//makeRandomBalls(balls, NUM_BALLS);
+	//makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
+	makeRandomBalls(balls, NUM_BALLS);
 	//for (auto &ball : balls) ball.showParentGridCell = true;
 	
 	while (!WindowShouldClose()) {
@@ -400,6 +403,7 @@ int main() {
 					if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
 						ball.isEnabled = true;
 						ball.coord = GetMousePosition();
+						ball.speed = Vector2Scale(GetMouseDelta(), 0.3f);
 						continue;
 					} else {
 						ball.isEnabled = false;
@@ -438,7 +442,7 @@ int main() {
 			}
 			if (ball.isEnabled) DrawCircleV(ball.coord, ball.R, ball.color);
 		}
-		
+
 		DrawText(TextFormat("%d", GetFPS()), 20, 20, 50, ORANGE);
 		// DrawText(TextFormat(" x: %s%f", balls[0].coord.x >= 0 ? " " : "", balls[0].coord.x), 20,           20,  30, BLACK);
 		// DrawText(TextFormat(" y: %s%f", balls[0].coord.y >= 0 ? " " : "", balls[0].coord.y), 20,           50,  30, BLACK);
