@@ -6,8 +6,8 @@
 #include "raylib.h"
 #include "raymath.h"
 
-#define NUM_BALLS 2000
-#define MIN_R 10
+#define NUM_BALLS 3000
+#define MIN_R 5
 #define MAX_R 20
 
 #define FPS 60
@@ -143,9 +143,8 @@ Ball makeRandomBall(const std::vector<Ball>& balls) {
     return Ball(coord, speed, R, color);
 }
 
-std::vector<Ball> makeRandomBalls(const int N) {
+std::vector<Ball> makeRandomBalls(std::vector<Ball>& balls, const int N) {
 	ZoneScoped;
-	std::vector<Ball> balls;
 	for (size_t i = 0; i < N; i++) {
 		Ball newBall = makeRandomBall(balls);
 		if (newBall.R != -1.0f) { 
@@ -158,6 +157,46 @@ std::vector<Ball> makeRandomBalls(const int N) {
 	return balls;
 }
 
+Ball makeBall(const std::vector<Ball>& balls, float R, Color color) {
+	size_t attempts = 0; 
+    const size_t MAX_ATTEMPTS = 1000;
+	Vector2 coord;
+	bool overlapping;
+    do {
+        overlapping = false;
+        attempts++;
+
+        coord = { (float)GetRandomValue(R+1, WIDTH-R-1), (float)GetRandomValue(R+1, HEIGHT-R-1) };
+        for (const auto &ball : balls)
+			if (CheckCollisionCircles(coord, R, ball.coord, ball.R)) {
+				overlapping = true;
+				break;
+			}
+        
+		if (attempts > MAX_ATTEMPTS) {
+			R = -1.0f; // dummy ball indicator
+			break; 
+		}
+    } while (overlapping);
+
+    Vector2 speed = { 0, 0 };
+
+    return Ball(coord, speed, R, color);
+}
+
+std::vector<Ball> makeBalls(std::vector<Ball> &balls, const int N, float R, Color color) {
+	ZoneScoped;
+	for (size_t i = 0; i < N; i++) {
+		Ball newBall = makeBall(balls, R, color);
+		if (newBall.R != -1.0f) { 
+			balls.push_back(newBall); 
+		}
+		else { 
+			continue; 
+		}
+	}
+	return balls;
+}
 void clearGrid(CollisionGrid &cGrid) {
 	ZoneScoped;
 	for (size_t x = 0; x < GRIDSIZE_X; x++)
@@ -310,16 +349,21 @@ int main() {
 	SetRandomSeed(std::time(0));
 	CollisionGrid cGrid{};
 	
+	std::vector<Ball> balls;
+	
 	Ball ball1 = Ball({ WIDTH/2,   HEIGHT/2   }, {   0, 0 }, 100, RED);
 	Ball ball2 = Ball({ WIDTH/2,   HEIGHT-101 }, {   0, 0 }, 100, BLUE);
 	Ball ball3 = Ball({ 101,       HEIGHT-351 }, {   8, 0 }, 100, YELLOW);
 	Ball ball4 = Ball({ WIDTH-101, 101        }, { -10, 0 }, 50,  PURPLE);
-	Ball ball5 = Ball({ 300,       300        }, {   0, 0 }, 75,  GRAY, true, true);
-	std::vector<Ball> balls = { ball1, ball2, ball3, ball4, ball5 };
-	balls = makeRandomBalls(NUM_BALLS);
+	Ball ball5 = Ball({ 300,       500        }, {   0, 0 }, 75,  GRAY, true, true);
+	//balls = { ball1, ball2, ball3, ball4, ball5 };
+	balls.push_back(ball5);
+	
 	Ball mouseBall = Ball(GetMousePosition(), {0, 0}, MAX_R * 2, GRAY, false, true, true);
 	balls.push_back(mouseBall);
-	balls.push_back(ball5);
+	
+	makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
+	//makeRandomBalls(balls, NUM_BALLS);
 	//for (auto &ball : balls) ball.showParentGridCell = true;
 	
 	while (!WindowShouldClose()) {
@@ -401,6 +445,7 @@ int main() {
 		// DrawText(TextFormat("dx: %s%f", balls[0].speed.x >= 0 ? " " : "", balls[0].speed.x), 20,           80,  30, BLACK);
 		// DrawText(TextFormat("dy: %s%f", balls[0].speed.y >= 0 ? " " : "", balls[0].speed.y), 20,           110, 30, BLACK);
 		// DrawText(TextFormat("MousePos: { %d, %d }", GetMouseX(), GetMouseY()), 20, 110, 30, BLACK);
+		DrawText(TextFormat("Balls count: %d", balls.size()), 20, 110, 30, BLACK);
 		EndDrawing();
 		FrameMark;
 	}
