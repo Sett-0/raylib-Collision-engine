@@ -48,17 +48,21 @@ public:
 	size_t homeCellIndex; 
 	float mass;
 	Color color; 
+	bool isEnabled;
 	bool isImmovable;
 	bool showParentGridCell;
+	bool isMouseBall;
 
-	Ball(Vector2 cd, Vector2 sp, float r, Color clr, bool immovable=false, bool showCell=false) {
+	Ball(Vector2 cd, Vector2 sp, float r, Color clr, bool enabled=true, bool immovable=false, bool mouseBall=false, bool showCell=false) {
 		coord = cd;
 		speed = sp;
 		R = r;
 		this->updateHomeCellIndex();
+		isEnabled = enabled;
 		isImmovable = immovable;
 		mass = isImmovable ? 0.0f : (BALL_DENSITY * PI * r*r);
 		color = clr;
+		isMouseBall = mouseBall;
 		showParentGridCell = showCell;
 		ball = BallInitData { cd, sp, r, homeCellIndex, mass, clr, immovable };
 	}
@@ -72,6 +76,7 @@ public:
 	}
 	
 	void resetBall() {
+		if (isMouseBall) return;
 		this->coord         = ball.coord;
 		this->speed         = ball.speed;
 		this->R             = ball.R;
@@ -163,6 +168,7 @@ void clearGrid(CollisionGrid &cGrid) {
 void populateGrid(CollisionGrid &cGrid, std::vector<Ball> &balls) {
 	ZoneScoped;
 	for (Ball &ball : balls) {
+		if (!ball.isEnabled) continue;
 		size_t lCell = (size_t)Clamp((ball.coord.x - ball.R) / CELLWIDTH,  0, GRIDSIZE_X-1);
 		size_t rCell = (size_t)Clamp((ball.coord.x + ball.R) / CELLWIDTH,  0, GRIDSIZE_X-1);
 		size_t tCell = (size_t)Clamp((ball.coord.y - ball.R) / CELLHEIGHT, 0, GRIDSIZE_Y-1);
@@ -308,9 +314,12 @@ int main() {
 	Ball ball2 = Ball({ WIDTH/2,   HEIGHT-101 }, {   0, 0 }, 100, BLUE);
 	Ball ball3 = Ball({ 101,       HEIGHT-351 }, {   8, 0 }, 100, YELLOW);
 	Ball ball4 = Ball({ WIDTH-101, 101        }, { -10, 0 }, 50,  PURPLE);
-	Ball ball5 = Ball({ 300,       300        }, {   0, 0 }, 75,  GRAY, true);
+	Ball ball5 = Ball({ 300,       300        }, {   0, 0 }, 75,  GRAY, true, true);
 	std::vector<Ball> balls = { ball1, ball2, ball3, ball4, ball5 };
 	balls = makeRandomBalls(NUM_BALLS);
+	Ball mouseBall = Ball(GetMousePosition(), {0, 0}, MAX_R * 2, GRAY, false, true, true);
+	balls.push_back(mouseBall);
+	balls.push_back(ball5);
 	//for (auto &ball : balls) ball.showParentGridCell = true;
 	
 	while (!WindowShouldClose()) {
@@ -338,11 +347,20 @@ int main() {
 				ball.resetBall();
 			}
 		}
-			
+		
 		// Updating ball
 		for (size_t step = 0; step < SUB_STEP; step++) {
 			ZoneScopedN("Ball update")
 			for (Ball &ball : balls) {
+				if (ball.isMouseBall) {
+					if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+						ball.isEnabled = true;
+						ball.coord = GetMousePosition();
+						continue;
+					} else {
+						ball.isEnabled = false;
+					}
+				}
 				if (ball.isImmovable) continue;
 				ball.speed.y += GRAVITY * DELTA_TIME;
 				ball.speed = Vector2Scale(ball.speed, 1.0f - VISCOSITY);
@@ -374,7 +392,7 @@ int main() {
 					}
 				}
 			}
-			DrawCircleV(ball.coord, ball.R, ball.color);
+			if (ball.isEnabled) DrawCircleV(ball.coord, ball.R, ball.color);
 		}
 		
 		DrawText(TextFormat("%d", GetFPS()), 20, 20, 50, ORANGE);
@@ -382,6 +400,7 @@ int main() {
 		// DrawText(TextFormat(" y: %s%f", balls[0].coord.y >= 0 ? " " : "", balls[0].coord.y), 20,           50,  30, BLACK);
 		// DrawText(TextFormat("dx: %s%f", balls[0].speed.x >= 0 ? " " : "", balls[0].speed.x), 20,           80,  30, BLACK);
 		// DrawText(TextFormat("dy: %s%f", balls[0].speed.y >= 0 ? " " : "", balls[0].speed.y), 20,           110, 30, BLACK);
+		// DrawText(TextFormat("MousePos: { %d, %d }", GetMouseX(), GetMouseY()), 20, 110, 30, BLACK);
 		EndDrawing();
 		FrameMark;
 	}

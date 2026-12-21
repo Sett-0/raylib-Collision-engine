@@ -31,7 +31,7 @@ project (projectName)
 	
 	files { "../simple_balls.cpp", "../tracy/public/TracyClient.cpp" }
 	includedirs { "../include", "../tracy/public/tracy" }
-	defines { "TRACY_ENABLE" }
+	--defines { "TRACY_ENABLE" }
 	libdirs { "../lib" }
 	links { "raylib" }
 	
