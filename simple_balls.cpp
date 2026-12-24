@@ -6,19 +6,19 @@
 #include "raylib.h"
 #include "raymath.h"
 
-#define NUM_BALLS 2000
+#define NUM_BALLS 4000
 #define MIN_R 5
-#define MAX_R 20
+#define MAX_R 5
 
 #define FPS 60
 #define WIDTH  1600
 #define HEIGHT 800
-#define CELLWIDTH  (4 * MAX_R)
-#define CELLHEIGHT (4 * MAX_R)
-#define GRIDSIZE_X (WIDTH  / CELLWIDTH)
-#define GRIDSIZE_Y (HEIGHT / CELLHEIGHT)
+#define CELLWIDTH (2 * MAX_R)
+#define GRIDLEN_X (WIDTH  / CELLWIDTH)
+#define GRIDLEN_Y (HEIGHT / CELLWIDTH)
+#define GRIDLEN (GRIDLEN_X * GRIDLEN_Y)
 
-#define GRAVITY 1.0f
+#define GRAVITY 0.5f
 #define BALL_DENSITY 0.001f
 #define ITERATIONS 8
 #define SUB_STEP   8
@@ -84,17 +84,6 @@ public:
 private:
 	// Used for the resetBall feature
 	BallInitData ball;
-};
-
-struct CollisionGrid {
-	std::vector<Ball*> grid[GRIDSIZE_X][GRIDSIZE_Y];
-	CollisionGrid() {
-		size_t averageR = (MIN_R + MAX_R) / 2;
-		size_t reserveSize = (size_t)((CELLWIDTH * CELLHEIGHT) / ((2*averageR) * (2*averageR)));
-		for (size_t x = 0; x < GRIDSIZE_X; x++)
-			for (size_t y = 0; y < GRIDSIZE_Y; y++)
-				grid[x][y].reserve(reserveSize);
-	}
 };
 
 // TODO: I should do the overlapping check using the grid system and not by
@@ -190,48 +179,46 @@ std::vector<Ball> makeBalls(std::vector<Ball> &balls, const int N, float R, Colo
 	}
 	return balls;
 }
-void clearGrid(CollisionGrid &cGrid) {
-	ZoneScoped;
-	for (size_t x = 0; x < GRIDSIZE_X; x++)
-		for (size_t y = 0; y < GRIDSIZE_Y; y++)
-			cGrid.grid[x][y].clear();
-}
 
-void populateGrid(CollisionGrid &cGrid, std::vector<Ball> &balls) {
+void calculateCells(const std::vector<Ball> &balls, std::vector<size_t> &ballCell, std::vector<size_t> &cellStart, std::vector<size_t> &sortedBalls) {
 	ZoneScoped;
-	for (Ball &ball : balls) {
-		if (!ball.isEnabled) continue;
-		size_t lCell = (size_t)Clamp((ball.coord.x - ball.R) / CELLWIDTH,  0, GRIDSIZE_X-1);
-		size_t rCell = (size_t)Clamp((ball.coord.x + ball.R) / CELLWIDTH,  0, GRIDSIZE_X-1);
-		size_t tCell = (size_t)Clamp((ball.coord.y - ball.R) / CELLHEIGHT, 0, GRIDSIZE_Y-1);
-		size_t bCell = (size_t)Clamp((ball.coord.y + ball.R) / CELLHEIGHT, 0, GRIDSIZE_Y-1);
-		
-		for (size_t cellX = lCell; cellX <= rCell; cellX++) {
-			for (size_t cellY = tCell; cellY <= bCell; cellY++) {
-				cGrid.grid[cellX][cellY].push_back(&ball);
-			}
-		}
+	std::fill(cellStart.begin(), cellStart.end(), 0);
+	for (size_t i = 0; i < balls.size(); ++i) {
+		size_t cellX = (size_t)Clamp(balls[i].coord.x / CELLWIDTH, 0, GRIDLEN_X - 1);
+		size_t cellY = (size_t)Clamp(balls[i].coord.y / CELLWIDTH, 0, GRIDLEN_Y - 1);
+		size_t cell = cellY * GRIDLEN_X + cellX;
+		ballCell[i] = cell;
+		cellStart[cell]++;
+	}
+	
+	// Sorting balls by cell index using counting sort 
+	for (size_t i = 1; i < cellStart.size(); i++) {
+		cellStart[i] += cellStart[i - 1];
+	}
+	for (size_t ballIndex = 0; ballIndex < balls.size(); ballIndex++) {
+		size_t cell = ballCell[ballIndex];
+		sortedBalls[--cellStart[cell]] = ballIndex;
 	}
 }
 
-void onCollision(Ball *b, Vector2 point) {
+void onCollision(Ball &b, Vector2 point) {
 	ZoneScopedN("onCollisionWxB");
-	Vector2 dist   = Vector2Subtract(point, b->coord);
+	Vector2 dist   = Vector2Subtract(point, b.coord);
 	float distLen  = Vector2Length(dist);
 	if (distLen < 1e-6f) return;
-	float pen      = b->R - distLen;
+	float pen      = b.R - distLen;
 	Vector2 normal = Vector2Scale(dist, 1.0f / distLen);
 	
 	// Apply penetration slop 
 	float correctionCoeff = std::max(0.0f, pen - SLOP) * K_SLOP;
 	Vector2 correction = Vector2Scale(normal, correctionCoeff);
 	
-	if (!(b->mass)) return; // both the ball and the bound are immovable objects
+	if (!(b.mass)) return; // both the ball and the bound are immovable objects
 	
-	b->coord = Vector2Subtract(b->coord, correction);
+	b.coord = Vector2Subtract(b.coord, correction);
 	
 	// Resolve speed based on masses and elastisity
-	float normalVel = Vector2DotProduct(b->speed, normal);
+	float normalVel = Vector2DotProduct(b.speed, normal);
 	if (normalVel < 0.0f) return; // Do nothing if ball is are already moving away from the bound
 	
 	float impulseChange;
@@ -242,13 +229,13 @@ void onCollision(Ball *b, Vector2 point) {
 		impulseChange = normalVel;
 	}
 	
-	b->speed = Vector2Subtract(b->speed, Vector2Scale(normal, impulseChange));
+	b.speed = Vector2Subtract(b.speed, Vector2Scale(normal, impulseChange));
 }
 
-void onCollision(Ball *b1, Ball *b2) {
+void onCollision(Ball &b1, Ball &b2) {
 	ZoneScopedN("onCollisionBxB");
-	float maxDist  = b1->R + b2->R;
-	Vector2 dist   = Vector2Subtract(b2->coord, b1->coord);
+	float maxDist  = b1.R + b2.R;
+	Vector2 dist   = Vector2Subtract(b2.coord, b1.coord);
 	float distLen  = Vector2Length(dist);
 	if (distLen < 1e-6f) return;
 	float pen      = maxDist - distLen;
@@ -258,16 +245,16 @@ void onCollision(Ball *b1, Ball *b2) {
 	float correctionCoeff = std::max(0.0f, pen - SLOP) * K_SLOP;
 	Vector2 correction = Vector2Scale(normal, correctionCoeff);
 	
-	float invMass1 = b1->mass > 0.0f ? 1.0f / b1->mass : 0.0f;
-	float invMass2 = b2->mass > 0.0f ? 1.0f / b2->mass : 0.0f;
+	float invMass1 = b1.mass > 0.0f ? 1.0f / b1.mass : 0.0f;
+	float invMass2 = b2.mass > 0.0f ? 1.0f / b2.mass : 0.0f;
 	float totalInvMass = invMass1 + invMass2;
 	if (!totalInvMass) return; // both balls are immovable objects 
 	
-	b1->coord = Vector2Subtract(b1->coord, Vector2Scale(correction, invMass1 / totalInvMass));
-	b2->coord = Vector2Add     (b2->coord, Vector2Scale(correction, invMass2 / totalInvMass));
+	b1.coord = Vector2Subtract(b1.coord, Vector2Scale(correction, invMass1 / totalInvMass));
+	b2.coord = Vector2Add     (b2.coord, Vector2Scale(correction, invMass2 / totalInvMass));
 	
 	// Resolve speed based on masses and elastisity
-	Vector2 relVel = Vector2Subtract(b1->speed, b2->speed);
+	Vector2 relVel = Vector2Subtract(b1.speed, b2.speed);
 	float normalVel = Vector2DotProduct(relVel, normal);
 	if (normalVel < 0.0f) return; // Do nothing if balls are already moving apart
 	
@@ -279,51 +266,77 @@ void onCollision(Ball *b1, Ball *b2) {
 		impulseChange = (1.0f / totalInvMass) * normalVel;
 	}
 	
-	b1->speed = Vector2Subtract(b1->speed, Vector2Scale(normal, invMass1 * impulseChange));
-	b2->speed = Vector2Add     (b2->speed, Vector2Scale(normal, invMass2 * impulseChange));
+	b1.speed = Vector2Subtract(b1.speed, Vector2Scale(normal, invMass1 * impulseChange));
+	b2.speed = Vector2Add     (b2.speed, Vector2Scale(normal, invMass2 * impulseChange));
 }
 
-void resolveCollisions(CollisionGrid &cGrid) {
+void resolveWallCollisions(Ball &ball, int cellX, int cellY) {
+	// Collision type: Ball : lBound
+	if (cellX == 0) {
+		if (ball.coord.x - ball.R < 0.0f) {
+			onCollision(ball, { 0.0f, ball.coord.y });
+		}
+	}
+	
+	// Collision type: Ball : rBound
+	else if (cellX == GRIDLEN_X - 1) {
+		if (ball.coord.x + ball.R > WIDTH) {
+			onCollision(ball, { (float)WIDTH, ball.coord.y });
+		}
+	}
+	
+	// Collision type: Ball : tBound
+	if (cellY == 0) {
+		if (ball.coord.y - ball.R < 0.0f) {
+			onCollision(ball, { ball.coord.x, 0.0f });
+		}
+	}
+	
+	// Collision type: Ball : bBound
+	else if (cellY == GRIDLEN_Y - 1) {
+		if (ball.coord.y + ball.R > HEIGHT) {
+			onCollision(ball, { ball.coord.x, (float)HEIGHT });
+		}
+	}
+}
+
+void resolveCollisions(std::vector<Ball> &balls, const std::vector<size_t> &cellStart, const std::vector<size_t> &sortedBalls, Ball &mouseBall) {
 	ZoneScoped;
 	for (size_t iter = 0; iter < ITERATIONS; iter++) {
-		for (size_t x = 0; x < GRIDSIZE_X; x++) {
-			for (size_t y = 0; y < GRIDSIZE_Y; y++) {
-				auto &bucket = cGrid.grid[x][y];
-				for (size_t i = 0; i < bucket.size(); i++) {
-					// Collision type: Ball : lBound
-					if (x == 0) {
-						if (bucket[i]->coord.x - bucket[i]->R < 0.0f) {
-							onCollision(bucket[i], { 0.0f, bucket[i]->coord.y });
-						}
-					}
+		if (mouseBall.isEnabled) {
+			int cellX = (int)Clamp(mouseBall.coord.x / CELLWIDTH, 0, GRIDLEN_X - 1);
+			int cellY = (int)Clamp(mouseBall.coord.y / CELLWIDTH, 0, GRIDLEN_Y - 1);
+			
+			resolveWallCollisions(mouseBall, cellX, cellY);
+		}
+		
+		for (size_t i = 0; i < balls.size(); i++) {
+			if (!balls[i].isEnabled) continue;
+			int cellX = (int)Clamp(balls[i].coord.x / CELLWIDTH, 0, GRIDLEN_X - 1);
+			int cellY = (int)Clamp(balls[i].coord.y / CELLWIDTH, 0, GRIDLEN_Y - 1);
+
+			resolveWallCollisions(balls[i], cellX, cellY);
+			
+			// Collision type: Ball : Ball
+			if (mouseBall.isEnabled) {
+				if (CheckCollisionCircles(balls[i].coord, balls[i].R, mouseBall.coord, mouseBall.R)) {
+					onCollision(balls[i], mouseBall);
+				}
+			}
+			
+			for (int dx = -1; dx <= 1; dx++) {
+				for (int dy = -1; dy <= 1; dy++) {
+					int neighborX = cellX + dx;
+					int neighborY = cellY + dy;
+					if (neighborX < 0 || neighborY < 0 || neighborX >= GRIDLEN_X || neighborY >= GRIDLEN_Y) continue;
 					
-					// Collision type: Ball : rBound
-					else if (x == GRIDSIZE_X-1) {
-						if (bucket[i]->coord.x + bucket[i]->R > WIDTH) {
-							onCollision(bucket[i], { (float)WIDTH, bucket[i]->coord.y });
-						}
-					}
-					
-					// Collision type: Ball : tBound
-					if (y == 0) {
-						if (bucket[i]->coord.y - bucket[i]->R < 0.0f) {
-							onCollision(bucket[i], { bucket[i]->coord.x, 0.0f });
-						}
-					}
-					
-					// Collision type: Ball : bBound
-					else if (y == GRIDSIZE_Y-1) {
-						if (bucket[i]->coord.y + bucket[i]->R > HEIGHT) {
-							onCollision(bucket[i], { bucket[i]->coord.x, (float)HEIGHT });
-						}
-					}
-					
-					// Collision type: Ball : Ball
-					if (bucket.size() > 1) {
-						for (size_t j = i + 1; j < bucket.size(); j++) {
-							if (CheckCollisionCircles(bucket[i]->coord, bucket[i]->R, bucket[j]->coord, bucket[j]->R)) {
-								onCollision(bucket[i], bucket[j]);
-							}
+					size_t neighbor = neighborY * GRIDLEN_X + neighborX;
+					for (size_t k = cellStart[neighbor]; k < cellStart[neighbor + 1]; k++) {
+						size_t j = sortedBalls[k];
+						if (!balls[j].isEnabled) continue;
+						if (i >= j) continue;
+						if (CheckCollisionCircles(balls[i].coord, balls[i].R, balls[j].coord, balls[j].R)) {
+							onCollision(balls[i], balls[j]);
 						}
 					}
 				}
@@ -336,7 +349,6 @@ int main() {
 	InitWindow(WIDTH, HEIGHT, "Mouse ball");
 	SetTargetFPS(FPS);
 	SetRandomSeed(std::time(0));
-	CollisionGrid cGrid{};
 	
 	std::vector<Ball> balls;
 	
@@ -346,14 +358,27 @@ int main() {
 	Ball ball4 = Ball({ WIDTH-101, 101        }, { -10, 0 }, 50,  PURPLE);
 	Ball ball5 = Ball({ 300,       500        }, {   0, 0 }, 75,  GRAY, true, true);
 	//balls = { ball1, ball2, ball3, ball4, ball5 };
-	balls.push_back(ball5);
+	//balls.push_back(ball5);
 	
-	Ball mouseBall = Ball(GetMousePosition(), { 0, 0 }, MAX_R * 2, GRAY, false, true, true);
-	balls.push_back(mouseBall);
+	Ball mouseBall = Ball(GetMousePosition(), { 0, 0 }, 50, GRAY, false, true, true);
 	
 	makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
 	//makeRandomBalls(balls, NUM_BALLS);
 	//for (auto &ball : balls) ball.showParentGridCell = true;
+	
+	std::vector<size_t> ballCell(balls.size());
+	std::vector<size_t> cellStart(GRIDLEN + 1);
+	std::vector<size_t> sortedBalls(balls.size());
+	
+	int ballTextureSize = (int)(MIN_R * 2) + 2;
+	RenderTexture2D ballTexture = LoadRenderTexture(ballTextureSize, ballTextureSize);
+	
+	BeginTextureMode(ballTexture);
+		ClearBackground(BLANK);
+		DrawCircleV({ ballTextureSize / 2.0f, ballTextureSize / 2.0f }, MIN_R, WHITE);
+	EndTextureMode();
+	
+	SetTextureFilter(ballTexture.texture, TEXTURE_FILTER_BILINEAR);
 	
 	while (!WindowShouldClose()) {
 		ZoneScoped;
@@ -361,18 +386,19 @@ int main() {
 		ClearBackground(RAYWHITE);
 		
 		// Drawing the collison grid
-		for (size_t x = 1; x <= GRIDSIZE_X; x++) {
-			ZoneScopedN("Grid draw")
-			for (size_t y = 1; y <= GRIDSIZE_Y; y++) {
-				Vector2 rowStart = { 0,     CELLHEIGHT * (float)y };
-				Vector2 rowEnd   = { WIDTH, CELLHEIGHT * (float)y };
-				DrawLineDashed(rowStart, rowEnd, 5, 5, LIGHTGRAY);
-				
-				Vector2 colStart = { CELLWIDTH * (float)x, 0      };
-				Vector2 colEnd   = { CELLWIDTH * (float)x, HEIGHT };
-				DrawLineDashed(colStart, colEnd, 5, 5, LIGHTGRAY);
-			}
-		}
+		// TODO: Use texture for this
+		// for (size_t y = 1; y <= GRIDLEN_Y; y++) {
+			// ZoneScopedN("Grid draw X")
+			// Vector2 rowStart = { 0,     CELLWIDTH * (float)y };
+			// Vector2 rowEnd   = { WIDTH, CELLWIDTH * (float)y };
+			// DrawLineDashed(rowStart, rowEnd, 5, 5, LIGHTGRAY);
+		// }	
+		// for (size_t x = 1; x <= GRIDLEN_X; x++) {
+			// ZoneScopedN("Grid draw Y")
+			// Vector2 colStart = { CELLWIDTH * (float)x, 0      };
+			// Vector2 colEnd   = { CELLWIDTH * (float)x, HEIGHT };
+			// DrawLineDashed(colStart, colEnd, 5, 5, LIGHTGRAY);
+		// }
 		
 		// Reset balls option
 		if (IsKeyPressed(KEY_R)) {
@@ -384,17 +410,15 @@ int main() {
 		// Updating ball
 		for (size_t step = 0; step < SUB_STEP; step++) {
 			ZoneScopedN("Ball update")
+			if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+				mouseBall.isEnabled = true;
+				mouseBall.coord = GetMousePosition();
+				mouseBall.speed = Vector2Scale(GetMouseDelta(), 0.3f);
+			} else {
+				mouseBall.isEnabled = false;
+			}
+				
 			for (Ball &ball : balls) {
-				if (ball.isMouseBall) {
-					if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-						ball.isEnabled = true;
-						ball.coord = GetMousePosition();
-						ball.speed = Vector2Scale(GetMouseDelta(), 0.3f);
-						continue;
-					} else {
-						ball.isEnabled = false;
-					}
-				}
 				if (ball.isImmovable) continue;
 				ball.speed.y += GRAVITY * DELTA_TIME;
 				ball.speed = Vector2Scale(ball.speed, 1.0f - VISCOSITY);
@@ -402,32 +426,28 @@ int main() {
 			}
 		
 			// Collision handling
-			clearGrid(cGrid);
-			populateGrid(cGrid, balls);
-			resolveCollisions(cGrid);
+			calculateCells(balls, ballCell, cellStart, sortedBalls);
+			resolveCollisions(balls, cellStart, sortedBalls, mouseBall);
 		}
 		
 		
 		// Drawing balls
 		for (Ball &ball : balls) {
 			ZoneScopedN("Ball draw")
+			if (!ball.isEnabled) continue;
 			if (ball.showParentGridCell) {
-				for (size_t x = 0; x < GRIDSIZE_X; x++) {
-					for (size_t y = 0; y < GRIDSIZE_Y; y++) {
-						const auto &bucket = cGrid.grid[x][y];
-						for (const auto &el : bucket) {
-							if (&ball == el) {
-								int   w = CELLWIDTH;
-								int   h = CELLHEIGHT;
-								Color c = (c = ball.color, c.a = 64, c);
-								DrawRectangle(x*w, y*h, w, h, c);
-							}
-						}
-					}
-				}
+				size_t x = (size_t)Clamp(ball.coord.x / CELLWIDTH, 0, GRIDLEN_X - 1) * CELLWIDTH;
+				size_t y = (size_t)Clamp(ball.coord.y / CELLWIDTH, 0, GRIDLEN_Y - 1) * CELLWIDTH;
+				Color c = (c = ball.color, c.a = 64, c);
+				DrawRectangle(x, y, CELLWIDTH, CELLWIDTH, c);
 			}
-			if (ball.isEnabled) DrawCircleV(ball.coord, ball.R, ball.color);
+			DrawTextureV(
+				ballTexture.texture, 
+				{ ball.coord.x - ballTextureSize / 2.0f, ball.coord.y - ballTextureSize / 2.0f },
+				ball.color
+			);
 		}
+		if (mouseBall.isEnabled) DrawCircleV(mouseBall.coord, mouseBall.R, mouseBall.color);
 
 		DrawText(TextFormat("%d", GetFPS()), 20, 20, 50, ORANGE);
 		// DrawText(TextFormat(" x: %s%f", balls[0].coord.x >= 0 ? " " : "", balls[0].coord.x), 20,           20,  30, BLACK);
@@ -439,6 +459,7 @@ int main() {
 		EndDrawing();
 		FrameMark;
 	}
+	UnloadRenderTexture(ballTexture);
 	CloseWindow();
 	return 0;
 }
