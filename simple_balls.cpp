@@ -7,7 +7,7 @@
 #include "raymath.h"
 
 #define NUM_BALLS 2000
-#define MIN_R 10
+#define MIN_R 5
 #define MAX_R 20
 
 #define FPS 60
@@ -18,7 +18,7 @@
 #define GRIDSIZE_X (WIDTH  / CELLWIDTH)
 #define GRIDSIZE_Y (HEIGHT / CELLHEIGHT)
 
-#define GRAVITY 0.0f
+#define GRAVITY 1.0f
 #define BALL_DENSITY 0.001f
 #define ITERATIONS 8
 #define SUB_STEP   8
@@ -34,7 +34,6 @@ struct BallInitData {
 	Vector2 coord;
 	Vector2 speed;
 	float R;
-	size_t homeCellIndex; 
 	float mass;
 	Color color;
 	bool isImmovable;
@@ -45,7 +44,6 @@ public:
 	Vector2 coord;
 	Vector2 speed;
 	float R;
-	size_t homeCellIndex; 
 	float mass;
 	Color color; 
 	bool isEnabled;
@@ -57,30 +55,22 @@ public:
 		coord = cd;
 		speed = sp;
 		R = r;
-		this->updateHomeCellIndex();
 		isEnabled = enabled;
 		isImmovable = immovable;
 		mass = isImmovable ? 0.0f : (BALL_DENSITY * PI * r*r);
 		color = clr;
 		isMouseBall = mouseBall;
 		showParentGridCell = showCell;
-		ball = BallInitData { cd, sp, r, homeCellIndex, mass, clr, immovable };
+		ball = BallInitData { cd, sp, r, mass, clr, immovable };
 	}
 	
 	Ball() = default;
-	
-	void updateHomeCellIndex() {
-		size_t cellX = (size_t)(coord.x / CELLWIDTH);
-		size_t cellY = (size_t)(coord.y / CELLHEIGHT);
-		homeCellIndex = cellY * GRIDSIZE_X + cellX;
-	}
 	
 	void resetBall() {
 		if (isMouseBall) return;
 		this->coord         = ball.coord;
 		this->speed         = ball.speed;
 		this->R             = ball.R;
-		this->homeCellIndex = ball.homeCellIndex;
 		this->color         = ball.color;
 	}
 	
@@ -216,7 +206,6 @@ void populateGrid(CollisionGrid &cGrid, std::vector<Ball> &balls) {
 		size_t tCell = (size_t)Clamp((ball.coord.y - ball.R) / CELLHEIGHT, 0, GRIDSIZE_Y-1);
 		size_t bCell = (size_t)Clamp((ball.coord.y + ball.R) / CELLHEIGHT, 0, GRIDSIZE_Y-1);
 		
-		ball.updateHomeCellIndex();
 		for (size_t cellX = lCell; cellX <= rCell; cellX++) {
 			for (size_t cellY = tCell; cellY <= bCell; cellY++) {
 				cGrid.grid[cellX][cellY].push_back(&ball);
@@ -300,7 +289,6 @@ void resolveCollisions(CollisionGrid &cGrid) {
 		for (size_t x = 0; x < GRIDSIZE_X; x++) {
 			for (size_t y = 0; y < GRIDSIZE_Y; y++) {
 				auto &bucket = cGrid.grid[x][y];
-				size_t currentCellIndex = y * GRIDSIZE_X + x;
 				for (size_t i = 0; i < bucket.size(); i++) {
 					// Collision type: Ball : lBound
 					if (x == 0) {
@@ -333,8 +321,6 @@ void resolveCollisions(CollisionGrid &cGrid) {
 					// Collision type: Ball : Ball
 					if (bucket.size() > 1) {
 						for (size_t j = i + 1; j < bucket.size(); j++) {
-							size_t targetCellIndex = std::min(bucket[i]->homeCellIndex, bucket[j]->homeCellIndex);
-							//if (currentCellIndex != targetCellIndex) continue;
 							if (CheckCollisionCircles(bucket[i]->coord, bucket[i]->R, bucket[j]->coord, bucket[j]->R)) {
 								onCollision(bucket[i], bucket[j]);
 							}
@@ -365,8 +351,8 @@ int main() {
 	Ball mouseBall = Ball(GetMousePosition(), { 0, 0 }, MAX_R * 2, GRAY, false, true, true);
 	balls.push_back(mouseBall);
 	
-	//makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
-	makeRandomBalls(balls, NUM_BALLS);
+	makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
+	//makeRandomBalls(balls, NUM_BALLS);
 	//for (auto &ball : balls) ball.showParentGridCell = true;
 	
 	while (!WindowShouldClose()) {
