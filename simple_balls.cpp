@@ -4,9 +4,9 @@
 #include "raylib.h"
 #include "raymath.h"
 
-#define NUM_BALLS 4000
+#define NUM_BALLS 2000
 #define MIN_R 5
-#define MAX_R 5
+#define MAX_R 25
 
 #define FPS 60
 #define WIDTH  1600
@@ -18,8 +18,8 @@
 
 #define GRAVITY 0.5f
 #define BALL_DENSITY 0.001f
-#define ITERATIONS 8
-#define SUB_STEP   8
+#define ITERATIONS 6
+#define SUB_STEP   5
 #define DELTA_TIME (1.0f / SUB_STEP)
 #define SLOP   0.01f
 #define K_SLOP 0.6f
@@ -295,13 +295,6 @@ void resolveWallCollisions(Ball &ball, int cellX, int cellY) {
 
 void resolveCollisions(std::vector<Ball> &balls, const std::vector<size_t> &cellStart, const std::vector<size_t> &sortedBalls, Ball &mouseBall) {
 	for (size_t iter = 0; iter < ITERATIONS; iter++) {
-		if (mouseBall.isEnabled) {
-			int cellX = (int)Clamp(mouseBall.coord.x / CELLWIDTH, 0, GRIDLEN_X - 1);
-			int cellY = (int)Clamp(mouseBall.coord.y / CELLWIDTH, 0, GRIDLEN_Y - 1);
-			
-			resolveWallCollisions(mouseBall, cellX, cellY);
-		}
-		
 		for (size_t i = 0; i < balls.size(); i++) {
 			if (!balls[i].isEnabled) continue;
 			int cellX = (int)Clamp(balls[i].coord.x / CELLWIDTH, 0, GRIDLEN_X - 1);
@@ -354,19 +347,19 @@ int main() {
 	
 	Ball mouseBall = Ball(GetMousePosition(), { 0, 0 }, 50, GRAY, false, true, true);
 	
-	makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
-	//makeRandomBalls(balls, NUM_BALLS);
+	//makeBalls(balls, NUM_BALLS, MIN_R, BLUE);
+	makeRandomBalls(balls, NUM_BALLS);
 	//for (auto &ball : balls) ball.showParentGridCell = true;
 	
 	std::vector<size_t> ballCell(balls.size());
 	std::vector<size_t> cellStart(GRIDLEN + 1);
 	std::vector<size_t> sortedBalls(balls.size());
 	
-	int ballTextureSize = (int)(MIN_R * 2) + 2;
+	int ballTextureSize = (int)(MAX_R * 2) + 4;
 	RenderTexture2D ballTexture = LoadRenderTexture(ballTextureSize, ballTextureSize);
 	BeginTextureMode(ballTexture);
 		ClearBackground(BLANK);
-		DrawCircleV({ ballTextureSize / 2.0f, ballTextureSize / 2.0f }, MIN_R, WHITE);
+		DrawCircleV({ ballTextureSize / 2.0f, ballTextureSize / 2.0f }, MAX_R, WHITE);
 	EndTextureMode();
 	SetTextureFilter(ballTexture.texture, TEXTURE_FILTER_BILINEAR);
 	
@@ -384,7 +377,7 @@ int main() {
 			DrawLineDashed(colStart, colEnd, 2, 2, LIGHTGRAY);
 		}
 	EndTextureMode();
-	bool drawGrid = false;
+	bool drawGrid = true;
 	
 	while (!WindowShouldClose()) {
 		BeginDrawing();
@@ -415,6 +408,8 @@ int main() {
 				ball.speed.y += GRAVITY * DELTA_TIME;
 				ball.speed = Vector2Scale(ball.speed, 1.0f - VISCOSITY);
 				ball.coord = Vector2Add(ball.coord, Vector2Scale(ball.speed, DELTA_TIME));
+				ball.coord.x = Clamp(ball.coord.x, 1, WIDTH  - 1);
+				ball.coord.y = Clamp(ball.coord.y, 1, HEIGHT - 1);
 			}
 		
 			// Collision handling
@@ -432,9 +427,14 @@ int main() {
 				Color c = (c = ball.color, c.a = 64, c);
 				DrawRectangle(x, y, CELLWIDTH, CELLWIDTH, c);
 			}
-			DrawTextureV(
+			
+			float scale = ball.R / (float)MAX_R; // the extra padding of the texture doesn't matter here
+			float offset = (ballTextureSize * scale) * 0.5f;
+			DrawTextureEx(
 				ballTexture.texture, 
-				{ ball.coord.x - ballTextureSize / 2.0f, ball.coord.y - ballTextureSize / 2.0f },
+				Vector2SubtractValue(ball.coord, offset),
+				0.0f,
+				scale,
 				ball.color
 			);
 		}
