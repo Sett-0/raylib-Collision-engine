@@ -1,8 +1,6 @@
 #include <ctime>
 #include <vector>
 
-#include <Tracy.hpp>
-
 #include "raylib.h"
 #include "raymath.h"
 
@@ -126,7 +124,6 @@ Ball makeRandomBall(const std::vector<Ball>& balls) {
 }
 
 std::vector<Ball> makeRandomBalls(std::vector<Ball>& balls, const int N) {
-	ZoneScoped;
 	for (size_t i = 0; i < N; i++) {
 		Ball newBall = makeRandomBall(balls);
 		if (newBall.R != -1.0f) { 
@@ -167,7 +164,6 @@ Ball makeBall(const std::vector<Ball>& balls, float R, Color color) {
 }
 
 std::vector<Ball> makeBalls(std::vector<Ball> &balls, const int N, float R, Color color) {
-	ZoneScoped;
 	for (size_t i = 0; i < N; i++) {
 		Ball newBall = makeBall(balls, R, color);
 		if (newBall.R != -1.0f) { 
@@ -181,7 +177,6 @@ std::vector<Ball> makeBalls(std::vector<Ball> &balls, const int N, float R, Colo
 }
 
 void calculateCells(const std::vector<Ball> &balls, std::vector<size_t> &ballCell, std::vector<size_t> &cellStart, std::vector<size_t> &sortedBalls) {
-	ZoneScoped;
 	std::fill(cellStart.begin(), cellStart.end(), 0);
 	for (size_t i = 0; i < balls.size(); ++i) {
 		size_t cellX = (size_t)Clamp(balls[i].coord.x / CELLWIDTH, 0, GRIDLEN_X - 1);
@@ -202,7 +197,6 @@ void calculateCells(const std::vector<Ball> &balls, std::vector<size_t> &ballCel
 }
 
 void onCollision(Ball &b, Vector2 point) {
-	ZoneScopedN("onCollisionWxB");
 	Vector2 dist   = Vector2Subtract(point, b.coord);
 	float distLen  = Vector2Length(dist);
 	if (distLen < 1e-6f) return;
@@ -233,7 +227,6 @@ void onCollision(Ball &b, Vector2 point) {
 }
 
 void onCollision(Ball &b1, Ball &b2) {
-	ZoneScopedN("onCollisionBxB");
 	float maxDist  = b1.R + b2.R;
 	Vector2 dist   = Vector2Subtract(b2.coord, b1.coord);
 	float distLen  = Vector2Length(dist);
@@ -301,7 +294,6 @@ void resolveWallCollisions(Ball &ball, int cellX, int cellY) {
 }
 
 void resolveCollisions(std::vector<Ball> &balls, const std::vector<size_t> &cellStart, const std::vector<size_t> &sortedBalls, Ball &mouseBall) {
-	ZoneScoped;
 	for (size_t iter = 0; iter < ITERATIONS; iter++) {
 		if (mouseBall.isEnabled) {
 			int cellX = (int)Clamp(mouseBall.coord.x / CELLWIDTH, 0, GRIDLEN_X - 1);
@@ -372,33 +364,34 @@ int main() {
 	
 	int ballTextureSize = (int)(MIN_R * 2) + 2;
 	RenderTexture2D ballTexture = LoadRenderTexture(ballTextureSize, ballTextureSize);
-	
 	BeginTextureMode(ballTexture);
 		ClearBackground(BLANK);
 		DrawCircleV({ ballTextureSize / 2.0f, ballTextureSize / 2.0f }, MIN_R, WHITE);
 	EndTextureMode();
-	
 	SetTextureFilter(ballTexture.texture, TEXTURE_FILTER_BILINEAR);
 	
+	RenderTexture2D gridTexture = LoadRenderTexture(WIDTH, HEIGHT);
+	BeginTextureMode(gridTexture);
+		ClearBackground(BLANK);
+		for (size_t y = 1; y <= GRIDLEN_Y; y++) {
+			Vector2 rowStart = { 0,     CELLWIDTH * (float)y };
+			Vector2 rowEnd   = { WIDTH, CELLWIDTH * (float)y };
+			DrawLineDashed(rowStart, rowEnd, 2, 2, LIGHTGRAY);
+		}	
+		for (size_t x = 1; x <= GRIDLEN_X; x++) {
+			Vector2 colStart = { CELLWIDTH * (float)x, 0      };
+			Vector2 colEnd   = { CELLWIDTH * (float)x, HEIGHT };
+			DrawLineDashed(colStart, colEnd, 2, 2, LIGHTGRAY);
+		}
+	EndTextureMode();
+	bool drawGrid = false;
+	
 	while (!WindowShouldClose()) {
-		ZoneScoped;
 		BeginDrawing();
 		ClearBackground(RAYWHITE);
 		
 		// Drawing the collison grid
-		// TODO: Use texture for this
-		// for (size_t y = 1; y <= GRIDLEN_Y; y++) {
-			// ZoneScopedN("Grid draw X")
-			// Vector2 rowStart = { 0,     CELLWIDTH * (float)y };
-			// Vector2 rowEnd   = { WIDTH, CELLWIDTH * (float)y };
-			// DrawLineDashed(rowStart, rowEnd, 5, 5, LIGHTGRAY);
-		// }	
-		// for (size_t x = 1; x <= GRIDLEN_X; x++) {
-			// ZoneScopedN("Grid draw Y")
-			// Vector2 colStart = { CELLWIDTH * (float)x, 0      };
-			// Vector2 colEnd   = { CELLWIDTH * (float)x, HEIGHT };
-			// DrawLineDashed(colStart, colEnd, 5, 5, LIGHTGRAY);
-		// }
+		if (drawGrid) DrawTexture(gridTexture.texture, 0, 0, WHITE);
 		
 		// Reset balls option
 		if (IsKeyPressed(KEY_R)) {
@@ -409,7 +402,6 @@ int main() {
 		
 		// Updating ball
 		for (size_t step = 0; step < SUB_STEP; step++) {
-			ZoneScopedN("Ball update")
 			if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
 				mouseBall.isEnabled = true;
 				mouseBall.coord = GetMousePosition();
@@ -433,7 +425,6 @@ int main() {
 		
 		// Drawing balls
 		for (Ball &ball : balls) {
-			ZoneScopedN("Ball draw")
 			if (!ball.isEnabled) continue;
 			if (ball.showParentGridCell) {
 				size_t x = (size_t)Clamp(ball.coord.x / CELLWIDTH, 0, GRIDLEN_X - 1) * CELLWIDTH;
@@ -457,7 +448,6 @@ int main() {
 		// DrawText(TextFormat("MousePos: { %d, %d }", GetMouseX(), GetMouseY()), 20, 110, 30, BLACK);
 		DrawText(TextFormat("Balls count: %d", balls.size()), 20, 110, 30, BLACK);
 		EndDrawing();
-		FrameMark;
 	}
 	UnloadRenderTexture(ballTexture);
 	CloseWindow();
