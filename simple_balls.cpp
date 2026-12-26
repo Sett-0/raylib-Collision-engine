@@ -450,6 +450,7 @@ int main() {
 		EndDrawing();
 	}
 	UnloadRenderTexture(ballTexture);
+	UnloadRenderTexture(gridTexture);
 	CloseWindow();
 	return 0;
 }
